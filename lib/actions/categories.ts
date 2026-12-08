@@ -37,13 +37,12 @@ export async function saveCategory(
   } else {
     const { data: existing } = await supabase
       .from('categories')
-      .select('sort_order')
+      .select('sort_order, is_fallback')
       .eq('kind', input.kind);
 
-    const maxSort = (existing ?? []).reduce(
-      (max, row) => Math.max(max, Number(row.sort_order) || 0),
-      0,
-    );
+    const maxSort = (existing ?? [])
+      .filter((row) => !row.is_fallback)
+      .reduce((max, row) => Math.max(max, Number(row.sort_order) || 0), 0);
 
     const { error } = await supabase.from('categories').insert({
       name,

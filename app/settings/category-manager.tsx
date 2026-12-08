@@ -2,11 +2,13 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { runClientAction } from '@/lib/action-result';
 import {
   removeCategory,
   reorderCategories,
   saveCategory,
 } from '@/lib/actions/categories';
+import { moveCategoryIds } from '@/lib/domain/categories';
 import type { Category, Kind } from '@/lib/types';
 
 interface Draft {
@@ -28,7 +30,10 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
   function run(action: () => Promise<{ ok: boolean; error?: string }>, closeOnSuccess = true) {
     setError(null);
     startTransition(async () => {
-      const result = await action();
+      const result = await runClientAction(
+        action,
+        'ดำเนินการไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง',
+      );
       if (!result.ok) {
         setError(result.error ?? 'เกิดข้อผิดพลาด');
         return;
@@ -38,14 +43,10 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
     });
   }
 
-  function move(list: Category[], index: number, delta: number) {
-    const target = index + delta;
-    if (target < 0 || target >= list.length) return;
-    if (list[target].isFallback) return;
-
-    const next = [...list];
-    [next[index], next[target]] = [next[target], next[index]];
-    run(() => reorderCategories(next.map((category) => category.id)), false);
+  function move(category: Category, delta: -1 | 1) {
+    const ids = moveCategoryIds(categories, category.id, delta);
+    if (!ids) return;
+    run(() => reorderCategories(ids), false);
   }
 
   function handleDelete(category: Category) {
@@ -57,7 +58,13 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
   }
 
   function renderGroup(kind: Kind) {
-    const list = categories.filter((category) => category.kind === kind);
+    const list = categories
+      .filter((category) => category.kind === kind)
+      .sort(
+        (a, b) =>
+          Number(a.isFallback) - Number(b.isFallback) || a.sortOrder - b.sortOrder,
+      );
+    const movable = list.filter((category) => !category.isFallback);
 
     return (
       <section key={kind} className="rounded-2xl bg-white p-4 shadow-sm">
@@ -75,7 +82,9 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
         </div>
 
         <ul className="divide-y divide-slate-100">
-          {list.map((category, index) => (
+          {list.map((category) => {
+            const position = movable.findIndex((item) => item.id === category.id);
+            return (
             <li key={category.id} className="flex items-center gap-2 py-2">
               <span className="text-lg">{category.icon}</span>
               <span className="min-w-0 flex-1 truncate text-sm text-slate-800">
@@ -92,8 +101,8 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
                   <button
                     type="button"
                     aria-label={`เลื่อน ${category.name} ขึ้น`}
-                    disabled={pending || index === 0}
-                    onClick={() => move(list, index, -1)}
+                    disabled={pending || position <= 0}
+                    onClick={() => move(category, -1)}
                     className="rounded-lg bg-slate-50 px-2 py-1 text-xs text-slate-500 disabled:opacity-30"
                   >
                     ↑
@@ -101,8 +110,8 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
                   <button
                     type="button"
                     aria-label={`เลื่อน ${category.name} ลง`}
-                    disabled={pending || index >= list.length - 2}
-                    onClick={() => move(list, index, 1)}
+                    disabled={pending || position < 0 || position >= movable.length - 1}
+                    onClick={() => move(category, 1)}
                     className="rounded-lg bg-slate-50 px-2 py-1 text-xs text-slate-500 disabled:opacity-30"
                   >
                     ↓
@@ -133,7 +142,8 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
                 </>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
 
         {draft && draft.kind === kind ? (

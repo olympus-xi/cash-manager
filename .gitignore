@@ -42,3 +42,6 @@ next-env.d.ts
 
 # git worktrees
 /.worktrees/
+
+# keep the env template
+!.env.example

@@ -23,6 +23,7 @@ function fakeSupabase(options: {
   count?: number;
   singles?: Array<Row | null>;
   insertLog?: Row[];
+  data?: Row[];
 } = {}) {
   const calls: string[] = [];
   const singles = [...(options.singles ?? [])];
@@ -47,7 +48,7 @@ function fakeSupabase(options: {
   };
   builder.single = async () => ({ data: singles.shift() ?? null, error: null });
   builder.then = (resolve: (value: unknown) => unknown) =>
-    resolve({ data: [], error: null, count: options.count ?? 0 });
+    resolve({ data: options.data ?? [], error: null, count: options.count ?? 0 });
 
   const supabase = { from: () => builder };
   return { supabase, calls };
@@ -179,5 +180,21 @@ describe('saveCategory', () => {
     expect(result).toEqual({ ok: true });
     expect(calls).toContain('insert');
     expect(insertLog[0]).toMatchObject({ name: 'กาแฟ', kind: 'expense', sort_order: 10 });
+  });
+
+  it('inserts new categories before the fallback sentinel', async () => {
+    const insertLog: Row[] = [];
+    const { supabase } = fakeSupabase({
+      data: [
+        { sort_order: 10, is_fallback: false },
+        { sort_order: 999, is_fallback: true },
+      ],
+      insertLog,
+    });
+    mocks.createServerSupabase.mockResolvedValue(supabase);
+
+    await saveCategory({ name: 'กาแฟ', kind: 'expense', icon: '☕', color: '#92400e' });
+
+    expect(insertLog[0].sort_order).toBe(20);
   });
 });
