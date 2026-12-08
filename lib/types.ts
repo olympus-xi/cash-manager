@@ -25,3 +25,20 @@ export interface MonthlyTotals {
   expenseSatang: number;
   balanceSatang: number;
 }
+
+export interface TransactionDraft {
+  id?: string;
+  kind: Kind;
+  amount: string;
+  categoryId: string;
+  occurredOn: string;
+  note?: string;
+}
+
+export interface ValidatedTransaction {
+  kind: Kind;
+  amountSatang: number;
+  categoryId: string;
+  occurredOn: string;
+  note: string | null;
+}
