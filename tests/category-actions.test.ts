@@ -1,0 +1,183 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  createServerSupabase: vi.fn(),
+  revalidatePath: vi.fn(),
+}));
+
+vi.mock('@/lib/supabase/server', () => ({
+  createServerSupabase: mocks.createServerSupabase,
+}));
+
+vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidatePath }));
+
+import { removeCategory, saveCategory } from '@/lib/actions/categories';
+import {
+  DEFAULT_CATEGORIES,
+  ensureDefaultCategories,
+} from '@/lib/data/categories';
+
+type Row = Record<string, unknown>;
+
+function fakeSupabase(options: {
+  count?: number;
+  singles?: Array<Row | null>;
+  insertLog?: Row[];
+} = {}) {
+  const calls: string[] = [];
+  const singles = [...(options.singles ?? [])];
+
+  const builder: Record<string, unknown> = {};
+  builder.select = () => builder;
+  builder.order = () => builder;
+  builder.limit = () => builder;
+  builder.eq = () => builder;
+  builder.update = () => {
+    calls.push('update');
+    return builder;
+  };
+  builder.delete = () => {
+    calls.push('delete');
+    return builder;
+  };
+  builder.insert = (rows: Row | Row[]) => {
+    calls.push('insert');
+    options.insertLog?.push(...(Array.isArray(rows) ? rows : [rows]));
+    return builder;
+  };
+  builder.single = async () => ({ data: singles.shift() ?? null, error: null });
+  builder.then = (resolve: (value: unknown) => unknown) =>
+    resolve({ data: [], error: null, count: options.count ?? 0 });
+
+  const supabase = { from: () => builder };
+  return { supabase, calls };
+}
+
+function categoryRow(overrides: Row = {}): Row {
+  return {
+    id: 'c1',
+    name: 'อาหาร',
+    kind: 'expense',
+    icon: '🍜',
+    color: '#f59e0b',
+    sort_order: 10,
+    is_default: true,
+    is_fallback: false,
+    ...overrides,
+  };
+}
+
+describe('DEFAULT_CATEGORIES', () => {
+  it('has exactly one fallback per kind', () => {
+    expect(DEFAULT_CATEGORIES.filter((c) => c.isFallback && c.kind === 'expense')).toHaveLength(1);
+    expect(DEFAULT_CATEGORIES.filter((c) => c.isFallback && c.kind === 'income')).toHaveLength(1);
+  });
+
+  it('includes the seeded food category', () => {
+    expect(DEFAULT_CATEGORIES.some((c) => c.name === 'อาหาร' && c.kind === 'expense')).toBe(true);
+  });
+});
+
+describe('ensureDefaultCategories', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('inserts defaults when the user has no categories', async () => {
+    const insertLog: Row[] = [];
+    const { supabase, calls } = fakeSupabase({ count: 0, insertLog });
+
+    await ensureDefaultCategories(supabase as never);
+
+    expect(calls).toContain('insert');
+    expect(insertLog).toHaveLength(DEFAULT_CATEGORIES.length);
+    expect(insertLog.filter((row) => row.is_fallback)).toHaveLength(2);
+  });
+
+  it('does nothing when categories already exist', async () => {
+    const { supabase, calls } = fakeSupabase({ count: 3 });
+
+    await ensureDefaultCategories(supabase as never);
+
+    expect(calls).not.toContain('insert');
+  });
+});
+
+describe('removeCategory', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('refuses to delete a fallback category', async () => {
+    const { supabase, calls } = fakeSupabase({
+      singles: [categoryRow({ id: 'c2', name: 'อื่น ๆ', is_fallback: true })],
+    });
+    mocks.createServerSupabase.mockResolvedValue(supabase);
+
+    const result = await removeCategory('c2');
+
+    expect(result).toEqual({ ok: false, error: 'ลบหมวด "อื่น ๆ" ไม่ได้' });
+    expect(calls).not.toContain('update');
+    expect(calls).not.toContain('delete');
+  });
+
+  it('moves transactions to the fallback before deleting the category', async () => {
+    const { supabase, calls } = fakeSupabase({
+      singles: [
+        categoryRow(),
+        categoryRow({ id: 'c2', name: 'อื่น ๆ', is_fallback: true }),
+      ],
+    });
+    mocks.createServerSupabase.mockResolvedValue(supabase);
+
+    const result = await removeCategory('c1');
+
+    expect(result).toEqual({ ok: true });
+    expect(calls.indexOf('update')).toBeGreaterThan(-1);
+    expect(calls.indexOf('update')).toBeLessThan(calls.indexOf('delete'));
+  });
+
+  it('reports a missing category', async () => {
+    const { supabase } = fakeSupabase({ singles: [null] });
+    mocks.createServerSupabase.mockResolvedValue(supabase);
+
+    const result = await removeCategory('missing');
+
+    expect(result).toEqual({ ok: false, error: 'ไม่พบหมวด' });
+  });
+});
+
+describe('saveCategory', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('rejects an empty name before touching the database', async () => {
+    const result = await saveCategory({ name: '   ', kind: 'expense', icon: '', color: '#000' });
+
+    expect(result).toEqual({ ok: false, error: 'กรุณากรอกชื่อหมวด' });
+    expect(mocks.createServerSupabase).not.toHaveBeenCalled();
+  });
+
+  it('rejects a name longer than 40 characters', async () => {
+    const result = await saveCategory({
+      name: 'x'.repeat(41),
+      kind: 'expense',
+      icon: '',
+      color: '#000',
+    });
+
+    expect(result).toEqual({ ok: false, error: 'ชื่อหมวดยาวเกิน 40 ตัวอักษร' });
+  });
+
+  it('inserts a new category with the next sort order', async () => {
+    const insertLog: Row[] = [];
+    const { supabase, calls } = fakeSupabase({ insertLog });
+    mocks.createServerSupabase.mockResolvedValue(supabase);
+
+    const result = await saveCategory({
+      name: 'กาแฟ',
+      kind: 'expense',
+      icon: '☕',
+      color: '#92400e',
+    });
+
+    expect(result).toEqual({ ok: true });
+    expect(calls).toContain('insert');
+    expect(insertLog[0]).toMatchObject({ name: 'กาแฟ', kind: 'expense', sort_order: 10 });
+  });
+});
