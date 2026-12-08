@@ -15,29 +15,33 @@ export function MonthView({
   transactions,
   totals,
   defaultDate,
+  showHeader = true,
 }: {
   month: MonthKey;
   categories: Category[];
   transactions: Transaction[];
   totals: MonthlyTotals;
   defaultDate?: string;
+  showHeader?: boolean;
 }) {
   const [sheet, setSheet] = useState<{ editing: Transaction | null } | null>(null);
 
   return (
     <div className="mx-auto w-full max-w-md px-4 pb-32 pt-6">
-      <header className="mb-5 flex items-start justify-between">
-        <div>
-          <p className="text-xs text-slate-400">ภาพรวม</p>
-          <h1 className="text-xl font-bold text-slate-900">{formatThaiMonth(month)}</h1>
-        </div>
-        <Link
-          href="/summary"
-          className="rounded-full bg-white px-3 py-2 text-xs font-medium text-slate-600 shadow-sm"
-        >
-          ดูสรุป
-        </Link>
-      </header>
+      {showHeader ? (
+        <header className="mb-5 flex items-start justify-between">
+          <div>
+            <p className="text-xs text-slate-400">ภาพรวม</p>
+            <h1 className="text-xl font-bold text-slate-900">{formatThaiMonth(month)}</h1>
+          </div>
+          <Link
+            href="/summary"
+            className="rounded-full bg-white px-3 py-2 text-xs font-medium text-slate-600 shadow-sm"
+          >
+            ดูสรุป
+          </Link>
+        </header>
+      ) : null}
 
       <SummaryCards totals={totals} />
 

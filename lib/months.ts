@@ -50,6 +50,13 @@ export function isMonthKey(value: string): boolean {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 }
 
+export function resolveMonthParam(
+  value: string | undefined,
+  fallback: MonthKey,
+): MonthKey {
+  return value && isMonthKey(value) ? value : fallback;
+}
+
 export function monthRange(key: MonthKey): { start: string; endExclusive: string } {
   const [year, month] = key.split('-').map(Number);
   const nextYear = month === 12 ? year + 1 : year;
