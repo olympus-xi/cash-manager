@@ -1,3 +1,5 @@
+import Link from 'next/link';
+
 export default function OfflinePage() {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-slate-50 px-6">
@@ -7,12 +9,12 @@ export default function OfflinePage() {
         <p className="mt-2 text-sm text-slate-500">
           การบันทึกรายการต้องใช้อินเทอร์เน็ต กลับมาเชื่อมต่อแล้วลองอีกครั้ง
         </p>
-        <a
+        <Link
           href="/"
           className="mt-5 inline-block rounded-xl bg-emerald-500 px-5 py-3 text-sm font-semibold text-white"
         >
           ลองอีกครั้ง
-        </a>
+        </Link>
       </div>
     </main>
   );
