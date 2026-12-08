@@ -4,9 +4,11 @@ import { addMonths, formatThaiMonth, type MonthKey } from '@/lib/months';
 export function MonthSwitcher({
   month,
   maxMonth,
+  basePath = '/transactions',
 }: {
   month: MonthKey;
   maxMonth?: MonthKey;
+  basePath?: string;
 }) {
   const max = maxMonth ?? month;
   const previous = addMonths(month, -1);
@@ -17,7 +19,7 @@ export function MonthSwitcher({
     <div className="mb-4 flex items-center justify-between rounded-2xl bg-white p-2 shadow-sm">
       <Link
         aria-label="เดือนก่อนหน้า"
-        href={`/transactions?month=${previous}`}
+        href={`${basePath}?month=${previous}`}
         className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-sm text-slate-600"
       >
         ◀
@@ -26,7 +28,7 @@ export function MonthSwitcher({
       {canGoNext ? (
         <Link
           aria-label="เดือนถัดไป"
-          href={`/transactions?month=${next}`}
+          href={`${basePath}?month=${next}`}
           className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-sm text-slate-600"
         >
           ▶
