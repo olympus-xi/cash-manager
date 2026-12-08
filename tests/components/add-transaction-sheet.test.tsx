@@ -113,6 +113,20 @@ describe('AddTransactionSheet', () => {
     expect(screen.getByLabelText('จำนวนเงิน')).toHaveValue('50');
   });
 
+  it('shows a Thai error and keeps the draft when the action rejects', async () => {
+    mocks.saveTransaction.mockRejectedValue(new Error('network down'));
+    const user = userEvent.setup();
+    renderSheet();
+
+    await user.type(screen.getByLabelText('จำนวนเงิน'), '50');
+    await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+
+    expect(
+      await screen.findByText('บันทึกไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('จำนวนเงิน')).toHaveValue('50');
+  });
+
   it('switches to the income fallback category when changing type', async () => {
     mocks.saveTransaction.mockResolvedValue({ ok: true });
     const user = userEvent.setup();

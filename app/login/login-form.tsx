@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { runClientAction } from '@/lib/action-result';
 import { requestLoginOtp, verifyLoginOtp } from '@/lib/actions/auth';
 
 export function LoginForm() {
@@ -15,7 +16,10 @@ export function LoginForm() {
     setError(null);
 
     startTransition(async () => {
-      const result = await requestLoginOtp(email);
+      const result = await runClientAction(
+        () => requestLoginOtp(email),
+        'ส่งรหัสไม่สำเร็จ ลองใหม่อีกครั้ง',
+      );
       if (!result.ok) {
         setError(result.error ?? 'ส่งรหัสไม่สำเร็จ ลองใหม่อีกครั้ง');
         return;
@@ -29,8 +33,11 @@ export function LoginForm() {
     setError(null);
 
     startTransition(async () => {
-      const result = await verifyLoginOtp(email, code);
-      if (result && !result.ok) {
+      const result = await runClientAction(
+        () => verifyLoginOtp(email, code),
+        'รหัสไม่ถูกต้องหรือหมดอายุ',
+      );
+      if (!result.ok) {
         setError(result.error ?? 'รหัสไม่ถูกต้องหรือหมดอายุ');
       }
     });

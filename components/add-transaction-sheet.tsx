@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { runClientAction } from '@/lib/action-result';
 import { removeTransaction, saveTransaction } from '@/lib/actions/transactions';
 import { parseAmountToSatang } from '@/lib/money';
 import { bangkokToday } from '@/lib/months';
@@ -59,17 +60,21 @@ export function AddTransactionSheet({
     }
 
     startTransition(async () => {
-      const result = await saveTransaction({
-        id: initial?.id,
-        kind,
-        amount,
-        categoryId,
-        occurredOn,
-        note,
-      });
+      const result = await runClientAction(
+        () =>
+          saveTransaction({
+            id: initial?.id,
+            kind,
+            amount,
+            categoryId,
+            occurredOn,
+            note,
+          }),
+        'บันทึกไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง',
+      );
 
       if (!result.ok) {
-        setError(result.error);
+        setError(result.error ?? 'บันทึกไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง');
         return;
       }
 
@@ -81,9 +86,12 @@ export function AddTransactionSheet({
     if (!initial) return;
 
     startTransition(async () => {
-      const result = await removeTransaction(initial.id);
+      const result = await runClientAction(
+        () => removeTransaction(initial.id),
+        'ลบรายการไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง',
+      );
       if (!result.ok) {
-        setError(result.error);
+        setError(result.error ?? 'ลบรายการไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง');
         return;
       }
       onClose();
