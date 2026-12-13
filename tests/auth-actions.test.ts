@@ -19,6 +19,10 @@ vi.mock('@/lib/supabase/server', () => ({
 
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }));
 
+vi.mock('next/headers', () => ({
+  headers: vi.fn(async () => new Headers({ origin: 'https://app.test' })),
+}));
+
 import { requestLoginOtp, signOut, verifyLoginOtp } from '@/lib/actions/auth';
 
 describe('auth actions', () => {
@@ -34,7 +38,10 @@ describe('auth actions', () => {
     expect(result).toEqual({ ok: true });
     expect(mocks.signInWithOtp).toHaveBeenCalledWith({
       email: 'me@example.com',
-      options: { shouldCreateUser: false },
+      options: {
+        shouldCreateUser: false,
+        emailRedirectTo: 'https://app.test/auth/callback',
+      },
     });
   });
 

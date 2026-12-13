@@ -1,15 +1,30 @@
 'use server';
 
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createServerSupabase } from '@/lib/supabase/server';
+
+async function currentOrigin(): Promise<string> {
+  const headerStore = await headers();
+  const origin = headerStore.get('origin');
+  if (origin) return origin;
+
+  const host = headerStore.get('x-forwarded-host') ?? headerStore.get('host');
+  const protocol = headerStore.get('x-forwarded-proto') ?? 'http';
+  return host ? `${protocol}://${host}` : 'http://localhost:3000';
+}
 
 export async function requestLoginOtp(
   email: string,
 ): Promise<{ ok: boolean; error?: string }> {
   const supabase = await createServerSupabase();
+  const origin = await currentOrigin();
   const { error } = await supabase.auth.signInWithOtp({
     email: email.trim(),
-    options: { shouldCreateUser: false },
+    options: {
+      shouldCreateUser: false,
+      emailRedirectTo: `${origin}/auth/callback`,
+    },
   });
 
   if (error) {

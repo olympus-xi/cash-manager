@@ -4,11 +4,11 @@ import { useState, useTransition } from 'react';
 import { runClientAction } from '@/lib/action-result';
 import { requestLoginOtp, verifyLoginOtp } from '@/lib/actions/auth';
 
-export function LoginForm() {
+export function LoginForm({ initialError = null }: { initialError?: string | null }) {
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
   const [pending, startTransition] = useTransition();
 
   function handleRequest(event: React.FormEvent<HTMLFormElement>) {
@@ -48,7 +48,9 @@ export function LoginForm() {
       <form onSubmit={handleVerify} className="space-y-4">
         <div>
           <p className="text-sm font-medium text-slate-700">กรอกรหัส 6 หลัก</p>
-          <p className="mt-1 break-all text-xs text-slate-500">ส่งไปที่ {email}</p>
+          <p className="mt-1 break-all text-xs text-slate-500">
+            ส่งไปที่ {email} — หรือคลิกลิงก์ในอีเมลเพื่อเข้าสู่ระบบทันที
+          </p>
         </div>
         <input
           aria-label="รหัส OTP"

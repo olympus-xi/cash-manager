@@ -31,9 +31,11 @@
 2. เปิด SQL Editor แล้วรันไฟล์ `supabase/migrations/20261208000001_init.sql`
    (หรือใช้ CLI: `supabase db push`)
 3. Authentication → Providers → Email: เปิดใช้งาน
-4. Authentication → ปิด **"Allow new users to sign up"**
-5. Authentication → Users → **Add user** ด้วยอีเมลของคุณ (ยืนยันอีเมลให้เรียบร้อย)
-6. คัดลอก `Project URL` และ `anon public key` จาก Project Settings → API
+4. Authentication → Email Templates → **Magic Link**: เพิ่ม `{{ .Token }}` ในเนื้อหาอีเมล
+   (เพื่อให้ผู้ใช้ได้รับรหัส 6 หลัก; ลิงก์ในอีเมลก็ใช้ได้ผ่าน `/auth/callback`)
+5. Authentication → ปิด **"Allow new users to sign up"**
+6. Authentication → Users → **Add user** ด้วยอีเมลของคุณ (ยืนยันอีเมลให้เรียบร้อย)
+7. คัดลอก `Project URL` และ `anon public key` จาก Project Settings → API
 
 ### 2. ตั้งค่า env
 
