@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { planReorder } from '@/lib/domain/categories';
 import { createServerSupabase } from '@/lib/supabase/server';
 import type { Kind } from '@/lib/types';
 
@@ -33,7 +34,12 @@ export async function saveCategory(
       .update({ name, icon: input.icon, color: input.color })
       .eq('id', input.id);
 
-    if (error) return { ok: false, error: 'บันทึกหมวดไม่สำเร็จ' };
+    if (error) {
+      return {
+        ok: false,
+        error: error.code === '23505' ? 'มีหมวดชื่อนี้อยู่แล้ว' : 'บันทึกหมวดไม่สำเร็จ',
+      };
+    }
   } else {
     const { data: existing } = await supabase
       .from('categories')
@@ -54,7 +60,12 @@ export async function saveCategory(
       is_fallback: false,
     });
 
-    if (error) return { ok: false, error: 'เพิ่มหมวดไม่สำเร็จ' };
+    if (error) {
+      return {
+        ok: false,
+        error: error.code === '23505' ? 'มีหมวดชื่อนี้อยู่แล้ว' : 'เพิ่มหมวดไม่สำเร็จ',
+      };
+    }
   }
 
   revalidateAll();
@@ -109,13 +120,26 @@ export async function reorderCategories(
 
   const supabase = await createServerSupabase();
 
-  for (const [index, id] of ids.entries()) {
-    const { error } = await supabase
-      .from('categories')
-      .update({ sort_order: (index + 1) * 10 })
-      .eq('id', id);
+  const { data, error } = await supabase
+    .from('categories')
+    .select('id, is_fallback')
+    .in('id', ids);
 
-    if (error) return { ok: false, error: 'เรียงหมวดไม่สำเร็จ' };
+  if (error) return { ok: false, error: 'เรียงหมวดไม่สำเร็จ' };
+
+  const fallbackIds = new Set(
+    (data ?? [])
+      .filter((row) => row.is_fallback)
+      .map((row) => String(row.id)),
+  );
+
+  for (const item of planReorder(ids, fallbackIds)) {
+    const { error: updateError } = await supabase
+      .from('categories')
+      .update({ sort_order: item.sortOrder })
+      .eq('id', item.id);
+
+    if (updateError) return { ok: false, error: 'เรียงหมวดไม่สำเร็จ' };
   }
 
   revalidateAll();

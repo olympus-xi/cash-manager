@@ -42,7 +42,9 @@ export async function ensureDefaultCategories(supabase: SupabaseClient): Promise
     is_fallback: category.isFallback,
   }));
 
-  const { error: insertError } = await supabase.from('categories').insert(rows);
+  const { error: insertError } = await supabase
+    .from('categories')
+    .upsert(rows, { onConflict: 'user_id,kind,name', ignoreDuplicates: true });
   if (insertError) throw insertError;
 }
 

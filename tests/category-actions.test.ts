@@ -11,7 +11,11 @@ vi.mock('@/lib/supabase/server', () => ({
 
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidatePath }));
 
-import { removeCategory, saveCategory } from '@/lib/actions/categories';
+import {
+  removeCategory,
+  reorderCategories,
+  saveCategory,
+} from '@/lib/actions/categories';
 import {
   DEFAULT_CATEGORIES,
   ensureDefaultCategories,
@@ -24,17 +28,38 @@ function fakeSupabase(options: {
   singles?: Array<Row | null>;
   insertLog?: Row[];
   data?: Row[];
+  error?: { code?: string; message?: string } | null;
 } = {}) {
   const calls: string[] = [];
   const singles = [...(options.singles ?? [])];
+  const updates: Array<Row & { id: unknown }> = [];
+  let pendingUpdate: Row | null = null;
+  const result: {
+    supabase: { from: () => Record<string, unknown> };
+    calls: string[];
+    updates: Array<Row & { id: unknown }>;
+    upsertOptions?: Record<string, unknown>;
+  } = {
+    supabase: { from: () => builder },
+    calls,
+    updates,
+  };
 
   const builder: Record<string, unknown> = {};
   builder.select = () => builder;
   builder.order = () => builder;
   builder.limit = () => builder;
-  builder.eq = () => builder;
-  builder.update = () => {
+  builder.in = () => builder;
+  builder.eq = (column: unknown, value: unknown) => {
+    if (pendingUpdate) {
+      updates.push({ ...pendingUpdate, id: value });
+      pendingUpdate = null;
+    }
+    return builder;
+  };
+  builder.update = (payload: Row) => {
     calls.push('update');
+    pendingUpdate = payload;
     return builder;
   };
   builder.delete = () => {
@@ -46,12 +71,21 @@ function fakeSupabase(options: {
     options.insertLog?.push(...(Array.isArray(rows) ? rows : [rows]));
     return builder;
   };
+  builder.upsert = (rows: Row | Row[], upsertOptions: Record<string, unknown>) => {
+    calls.push('upsert');
+    options.insertLog?.push(...(Array.isArray(rows) ? rows : [rows]));
+    result.upsertOptions = upsertOptions;
+    return builder;
+  };
   builder.single = async () => ({ data: singles.shift() ?? null, error: null });
   builder.then = (resolve: (value: unknown) => unknown) =>
-    resolve({ data: options.data ?? [], error: null, count: options.count ?? 0 });
+    resolve({
+      data: options.data ?? [],
+      error: options.error ?? null,
+      count: options.count ?? 0,
+    });
 
-  const supabase = { from: () => builder };
-  return { supabase, calls };
+  return result;
 }
 
 function categoryRow(overrides: Row = {}): Row {
@@ -82,13 +116,17 @@ describe('DEFAULT_CATEGORIES', () => {
 describe('ensureDefaultCategories', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('inserts defaults when the user has no categories', async () => {
+  it('seeds defaults with an idempotent upsert', async () => {
     const insertLog: Row[] = [];
-    const { supabase, calls } = fakeSupabase({ count: 0, insertLog });
+    const fake = fakeSupabase({ count: 0, insertLog });
 
-    await ensureDefaultCategories(supabase as never);
+    await ensureDefaultCategories(fake.supabase as never);
 
-    expect(calls).toContain('insert');
+    expect(fake.calls).toContain('upsert');
+    expect(fake.upsertOptions).toMatchObject({
+      onConflict: 'user_id,kind,name',
+      ignoreDuplicates: true,
+    });
     expect(insertLog).toHaveLength(DEFAULT_CATEGORIES.length);
     expect(insertLog.filter((row) => row.is_fallback)).toHaveLength(2);
   });
@@ -144,6 +182,30 @@ describe('removeCategory', () => {
   });
 });
 
+describe('reorderCategories', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('keeps the fallback at 999 and numbers the rest from 10', async () => {
+    const { supabase, updates } = fakeSupabase({
+      data: [
+        { id: 'c1', is_fallback: false },
+        { id: 'c2', is_fallback: false },
+        { id: 'c4', is_fallback: true },
+      ],
+    });
+    mocks.createServerSupabase.mockResolvedValue(supabase);
+
+    const result = await reorderCategories(['c1', 'c4', 'c2']);
+
+    expect(result).toEqual({ ok: true });
+    expect(updates).toEqual([
+      { id: 'c1', sort_order: 10 },
+      { id: 'c2', sort_order: 20 },
+      { id: 'c4', sort_order: 999 },
+    ]);
+  });
+});
+
 describe('saveCategory', () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -196,5 +258,21 @@ describe('saveCategory', () => {
     await saveCategory({ name: 'กาแฟ', kind: 'expense', icon: '☕', color: '#92400e' });
 
     expect(insertLog[0].sort_order).toBe(20);
+  });
+
+  it('reports a duplicate category name', async () => {
+    const { supabase } = fakeSupabase({
+      error: { code: '23505', message: 'duplicate key' },
+    });
+    mocks.createServerSupabase.mockResolvedValue(supabase);
+
+    const result = await saveCategory({
+      name: 'อาหาร',
+      kind: 'expense',
+      icon: '🍜',
+      color: '#f59e0b',
+    });
+
+    expect(result).toEqual({ ok: false, error: 'มีหมวดชื่อนี้อยู่แล้ว' });
   });
 });

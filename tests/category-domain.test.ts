@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moveCategoryIds } from '@/lib/domain/categories';
+import { moveCategoryIds, planReorder } from '@/lib/domain/categories';
 import type { Category } from '@/lib/types';
 
 function category(id: string, sortOrder: number, isFallback = false): Category {
@@ -41,5 +41,22 @@ describe('moveCategoryIds', () => {
 
   it('rejects unknown categories', () => {
     expect(moveCategoryIds(categories, 'missing', 1)).toBeNull();
+  });
+});
+
+describe('planReorder', () => {
+  it('numbers normal categories from 10 and keeps the fallback at 999', () => {
+    expect(planReorder(['c1', 'c4', 'c2'], new Set(['c4']))).toEqual([
+      { id: 'c1', sortOrder: 10 },
+      { id: 'c2', sortOrder: 20 },
+      { id: 'c4', sortOrder: 999 },
+    ]);
+  });
+
+  it('keeps the fallback last even when it is passed first', () => {
+    expect(planReorder(['c4', 'c1'], new Set(['c4']))).toEqual([
+      { id: 'c1', sortOrder: 10 },
+      { id: 'c4', sortOrder: 999 },
+    ]);
   });
 });

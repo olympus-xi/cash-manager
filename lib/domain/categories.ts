@@ -1,5 +1,23 @@
 import type { Category } from '@/lib/types';
 
+export interface CategoryOrder {
+  id: string;
+  sortOrder: number;
+}
+
+export function planReorder(
+  orderedIds: string[],
+  fallbackIds: ReadonlySet<string>,
+): CategoryOrder[] {
+  const normal = orderedIds.filter((id) => !fallbackIds.has(id));
+  const fallback = orderedIds.filter((id) => fallbackIds.has(id));
+
+  return [
+    ...normal.map((id, index) => ({ id, sortOrder: (index + 1) * 10 })),
+    ...fallback.map((id) => ({ id, sortOrder: 999 })),
+  ];
+}
+
 export function moveCategoryIds(
   categories: Category[],
   categoryId: string,
