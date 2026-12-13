@@ -50,6 +50,12 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     return NextResponse.redirect(url);
   }
 
+  if (!user && pathname === '/login' && request.nextUrl.searchParams.has('code')) {
+    const url = request.nextUrl.clone();
+    url.pathname = '/auth/callback';
+    return NextResponse.redirect(url);
+  }
+
   if (user && pathname === '/login') {
     const url = request.nextUrl.clone();
     url.pathname = '/';
