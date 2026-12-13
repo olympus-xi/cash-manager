@@ -13,5 +13,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['tests/setup.ts'],
+    // Local git worktrees contain their own copy of tests and node_modules.
+    exclude: ['**/node_modules/**', '.worktrees/**', '.next/**'],
   },
 });
